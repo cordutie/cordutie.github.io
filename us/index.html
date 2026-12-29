@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>·</title>
+<style>
+  body { margin:0; min-height:100vh; background:#1b1016; color:#fbe9ee; font-family:Georgia,serif; text-align:center;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  form { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; padding:20px; }
+  input, button { font:inherit; font-size:18px; padding:10px 14px; border-radius:10px; border:1px solid #7a4a5c; }
+  input { background:#2a1a22; color:inherit; } button { background:#c2456b; color:#fff; cursor:pointer; }
+  #msg { min-height:1.4em; color:#d9a7b6; }
+  #inside { width:min(960px,94vw); padding:28px 0; } [hidden] { display:none !important; }
+  h1 { font-weight:normal; font-size:34px; margin:0 0 18px; }
+  #clock { display:flex; gap:10px; justify-content:center; margin-bottom:28px; }
+  #clock div { background:#2a1a22; border-radius:14px; padding:12px 0; width:21vw; max-width:120px; }
+  #clock b { display:block; font-size:40px; font-weight:normal; color:#ff8fab; font-variant-numeric:tabular-nums; }
+  #clock span { font-size:14px; color:#d9a7b6; }
+  #photos { columns:3 260px; column-gap:12px; }
+  #photos img { width:100%; border-radius:12px; margin-bottom:12px; display:block; }
+</style>
+</head>
+<body>
+<form id="gate">
+  <input id="pw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" placeholder="contraseña" autofocus>
+  <button>❤</button>
+</form>
+<div id="msg"></div>
+<main id="inside" hidden>
+  <h1 id="title"></h1>
+  <div id="clock"></div>
+  <div id="photos"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function open_(password) {
+  const res = await fetch('data.bin', { cache: 'no-cache' });
+  if (!res.ok) throw new Error('load');
+  const buf = new Uint8Array(await res.arrayBuffer());
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: buf.slice(0, 16), iterations: 1000000 },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+function show(d) {
+  $('gate').hidden = true; $('msg').hidden = true; $('inside').hidden = false;
+  for (const p of d.photos) {
+    const img = new Image(); img.alt = ''; img.src = 'data:image/jpeg;base64,' + p; $('photos').appendChild(img);
+  }
+  const target = Date.parse(d.target);
+  const tick = () => {
+    let s = Math.max(0, Math.ceil((target - Date.now()) / 1000));
+    if (!s) { $('title').textContent = d.done; $('clock').hidden = true; return; }
+    $('title').textContent = d.title;
+    const parts = [[Math.floor(s / 86400), 'días'], [Math.floor(s / 3600) % 24, 'horas'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 'seg']];
+    $('clock').innerHTML = parts.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('');
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+$('gate').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('msg').textContent = 'abriendo…';
+  try { show(await open_($('pw').value.trim().toLowerCase())); }
+  catch (err) { $('msg').textContent = err.name === 'OperationError' ? 'mmm, no es esa' : 'algo falló, prueba de nuevo'; }
+});
+</script>
+</body>
+</html>
